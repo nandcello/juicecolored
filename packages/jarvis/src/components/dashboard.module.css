@@ -616,7 +616,7 @@
 .scene strong {
   font-size: 18px;
 }
-.scene > span:not(.sceneColor),
+.scene > span:not(.sceneColor):not(.sceneHead),
 .scene small {
   color: var(--muted);
   font-size: 13px;
@@ -927,17 +927,33 @@
   align-items: center;
   gap: 6px;
 }
-.pendingSpinner {
+/* Feedback marks sit beside the control they describe. */
+.switchGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
-  animation: pendingSpin 1s linear infinite;
 }
-@keyframes pendingSpin {
-  to {
-    transform: rotate(360deg);
-  }
+.valueGroup,
+.labelGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .pendingSpinner {
-    animation: none;
-  }
+.fieldRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.fieldRow .field {
+  flex: 1;
+}
+.fieldRow > span {
+  min-height: 42px;
+}
+.sceneHead {
+  display: flex;
+  justify-content: space-between;
+  align-self: stretch;
+  align-items: flex-start;
 }

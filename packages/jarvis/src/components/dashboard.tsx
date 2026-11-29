@@ -9,6 +9,9 @@ import { LightControls } from "./light-controls";
 import { DashboardDialogs } from "./dashboard-dialogs";
 import { DashboardViews } from "./dashboard-views";
 import { useDashboard, type View } from "./use-dashboard";
+import { ActionTray } from "./action-status";
+import { controlKey, isFailure, type ActionFeedback } from "../lib/action-feedback";
+import type { CardFeedback } from "./device-controls";
 import c from "./dashboard.module.css";
 
 // Approved reference: direct, room-grouped appliance controls on light surfaces.
@@ -25,16 +28,51 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
     setRoom,
     visible,
     shownDevices,
-    busy,
+    blocked,
+    working,
+    checking,
+    feedback,
+    feedbackFor,
+    isPending,
+    announcement,
     notice,
     setNotice,
     stale,
-    task,
     command,
+    refresh,
     openDevice,
     openConnect,
     setDialog,
   } = controller;
+  // Feedback stays beside its control while that control is on screen. When
+  // its dialog closes, its card disappears or the view changes, the tray keeps
+  // it in view. Failures always reach the tray, where they are explained.
+  function onScreen(f: ActionFeedback) {
+    switch (f.surface) {
+      case "card":
+        return view === "devices" && visible.some((d) => d.id === f.deviceId);
+      case "settings":
+        return view === "settings";
+      case "scenes":
+        return view === "scenes";
+      case "dialog":
+        return controller.dialog === "connect";
+      default:
+        return false;
+    }
+  }
+  const trayItems = feedback.filter((f) => isFailure(f.status) || !onScreen(f));
+  function cardFeedback(id: string): CardFeedback {
+    const own = feedback.filter((f) => f.deviceId === id && f.surface === "card");
+    return {
+      blocked,
+      checking: checking === id || isPending(controlKey(id, "refresh")),
+      pending: own.some((f) => f.status === "pending" && f.key !== controlKey(id, "refresh")),
+      latest: own.at(-1),
+      mark: (action) => feedbackFor(controlKey(id, action)),
+      isPending: (action) => isPending(controlKey(id, action)),
+    };
+  }
   const navigation = [
     { view: "devices", label: "Home", Icon: House },
     { view: "scenes", label: "Scenes", Icon: Lightbulb },
@@ -45,7 +83,7 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
     window.scrollTo({ top: 0 });
   }
   return (
-    <div className={c.app} aria-busy={busy}>
+    <div className={c.app} aria-busy={working}>
       <a href="#main" className={c.skip}>
         Skip to controls
       </a>
@@ -121,7 +159,7 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
                 ? "Xiaomi cloud sign-in expired. Local device controls continue to work. Reconnect to find or pair additional devices."
                 : "Xiaomi rejected the saved sign-in. Device availability is unknown until you reconnect. Refreshing cannot renew this session."}
             </p>
-            <button className={c.button} disabled={busy} onClick={openConnect}>
+            <button className={c.button} disabled={blocked} onClick={openConnect}>
               Reconnect Xiaomi Home
             </button>
           </div>
@@ -147,14 +185,9 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
             </button>
           </div>
         )}
-        <span role="status" className={c.srOnly}>
-          {busy ? "Updating devices…" : ""}
+        <span role="status" aria-label="Action announcements" className={c.srOnly}>
+          {announcement}
         </span>
-        {view !== "devices" && controller.pending && (
-          <div className={c.notice} role="status">
-            {controller.pending.label}
-          </div>
-        )}
         {view === "devices" ? (
           <>
             {rooms.length > 0 && (
@@ -181,18 +214,11 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
                           .filter((d) => d.room === r)
                           .map((d) => {
                             const shared = {
-                              busy,
-                              optimistic:
-                                controller.pending?.id === d.id && !!controller.pending.optimistic,
-                              pendingLabel:
-                                controller.pending?.id === d.id
-                                  ? controller.pending.label
-                                  : undefined,
+                              feedback: cardFeedback(d.id),
                               onCommand: (action: string, data?: Record<string, unknown>) =>
                                 command(d.id, action, data),
                               onSettings: () => openDevice(d.id, "device"),
-                              onRefresh: () =>
-                                void task({ type: "refresh", id: d.id }, `${d.name} refreshed.`),
+                              onRefresh: () => refresh(d.id),
                             };
                             return d.kind === "fan" ? (
                               <FanControls
@@ -201,31 +227,39 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
                                 {...shared}
                                 directionActions={{
                                   home: (travelSteps) =>
-                                    controller.fanTask({
-                                      type: "fanHome",
-                                      id: d.id,
-                                      ...(travelSteps ? { travelSteps } : {}),
-                                    }),
+                                    controller.fanTask(
+                                      {
+                                        type: "fanHome",
+                                        id: d.id,
+                                        ...(travelSteps ? { travelSteps } : {}),
+                                      },
+                                      "Calibrate direction",
+                                    ),
                                   aim: (position) =>
-                                    controller.fanTask({ type: "fanAim", id: d.id, position }),
-                                  setup: () => controller.fanTask({ type: "fanSetup", id: d.id }),
+                                    controller.fanTask(
+                                      { type: "fanAim", id: d.id, position },
+                                      "Aim fan",
+                                    ),
+                                  setup: () =>
+                                    controller.fanTask(
+                                      { type: "fanSetup", id: d.id },
+                                      "Measure fan travel",
+                                    ),
                                   checkEnd: (token, round) =>
-                                    controller.fanTask({
-                                      type: "fanCheckEnd",
-                                      id: d.id,
-                                      token,
-                                      round,
-                                    }),
+                                    controller.fanTask(
+                                      { type: "fanCheckEnd", id: d.id, token, round },
+                                      "Check end of travel",
+                                    ),
                                   observeEnd: (token, round, moved) =>
-                                    controller.fanTask({
-                                      type: "fanObserveEnd",
-                                      id: d.id,
-                                      token,
-                                      round,
-                                      moved,
-                                    }),
+                                    controller.fanTask(
+                                      { type: "fanObserveEnd", id: d.id, token, round, moved },
+                                      moved ? "Report fan moved" : "Report fan did not move",
+                                    ),
                                   stop: (token) =>
-                                    controller.fanTask({ type: "fanStop", id: d.id, token }),
+                                    controller.fanTask(
+                                      { type: "fanStop", id: d.id, token },
+                                      "Stop fan movement",
+                                    ),
                                 }}
                               />
                             ) : (
@@ -253,12 +287,8 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
                 <div className={c.extraActions}>
                   <button
                     className={c.primaryButton}
-                    disabled={busy}
-                    onClick={() =>
-                      state.connected
-                        ? void task({ type: "discover" }, "Device search complete.")
-                        : openConnect()
-                    }
+                    disabled={blocked || isPending("discover")}
+                    onClick={() => (state.connected ? controller.discover() : openConnect())}
                   >
                     {state.connected ? "Find my devices" : "Connect Xiaomi Home"}
                   </button>
@@ -274,6 +304,7 @@ export function Dashboard({ initial, presets }: { initial: Snapshot; presets: Sc
         ) : (
           <DashboardViews controller={controller} presets={presets} />
         )}
+        <ActionTray items={trayItems} onDismiss={controller.dismiss} onRetry={controller.retry} />
       </main>
       <nav className={c.mobileNavigation} aria-label="Main navigation">
         {navigation.map(({ view: target, label, Icon }) => (

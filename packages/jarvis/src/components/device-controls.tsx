@@ -1,39 +1,57 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronRight, Fan, Lightbulb, LoaderCircle, RefreshCw, Settings2 } from "lucide-react";
+import { ChevronRight, Clock3, Fan, Lightbulb, RefreshCw, Settings2 } from "lucide-react";
 import type { Device } from "../lib/domain";
+import type { ActionFeedback } from "../lib/action-feedback";
+import { MarkSlot, StatusMark } from "./action-status";
 import c from "./dashboard.module.css";
 
 export type Command = (action: string, data?: Record<string, unknown>) => Promise<void>;
+
+// Per-device view of the dashboard's action feedback.
+export type CardFeedback = {
+  blocked: boolean;
+  checking: boolean;
+  pending: boolean;
+  latest?: ActionFeedback;
+  mark: (action: string) => ActionFeedback | undefined;
+  isPending: (action: string) => boolean;
+};
+
 export function Switch({
   label,
   checked,
   disabled,
   onChange,
   lastKnown = false,
+  feedback,
 }: {
   label: string;
   checked: boolean;
   disabled: boolean;
   onChange: (on: boolean) => void;
   lastKnown?: boolean;
+  feedback?: ActionFeedback;
 }) {
   return (
-    <button
-      type="button"
-      className={c.switch}
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    >
-      <span className={c.switchTrack}>
-        <span />
-      </span>
-      <span>{lastKnown ? (checked ? "Last on" : "Last off") : checked ? "On" : "Off"}</span>
-    </button>
+    <span className={c.switchGroup}>
+      <button
+        type="button"
+        className={c.switch}
+        role="switch"
+        aria-label={label}
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+      >
+        <span className={c.switchTrack}>
+          <span />
+        </span>
+        <span>{lastKnown ? (checked ? "Last on" : "Last off") : checked ? "On" : "Off"}</span>
+      </button>
+      <MarkSlot feedback={feedback} />
+    </span>
   );
 }
 
@@ -49,6 +67,7 @@ export function Range({
   temperature = false,
   disabled,
   onCommit,
+  feedback,
 }: {
   label: string;
   value: number;
@@ -61,6 +80,7 @@ export function Range({
   temperature?: boolean;
   disabled: boolean;
   onCommit: (value: number) => Promise<void>;
+  feedback?: ActionFeedback;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<number | null>(null);
@@ -84,10 +104,13 @@ export function Range({
     <div className={c.rangeControl}>
       <div className={c.row}>
         <label htmlFor={id}>{label}</label>
-        <output htmlFor={id}>
-          {current}
-          {suffix}
-        </output>
+        <span className={c.valueGroup}>
+          <output htmlFor={id}>
+            {current}
+            {suffix}
+          </output>
+          <MarkSlot feedback={feedback} />
+        </span>
       </div>
       <input
         id={id}
@@ -136,9 +159,7 @@ export function Range({
 
 export function DeviceCard({
   device,
-  busy,
-  pendingLabel,
-  optimistic = false,
+  feedback,
   onCommand,
   onRefresh,
   onSettings,
@@ -146,9 +167,7 @@ export function DeviceCard({
   extras,
 }: {
   device: Device;
-  busy: boolean;
-  pendingLabel?: string;
-  optimistic?: boolean;
+  feedback: CardFeedback;
   onCommand: Command;
   onRefresh: () => void;
   onSettings: () => void;
@@ -171,6 +190,16 @@ export function DeviceCard({
   const age = now === null ? Infinity : Math.max(0, now - device.updatedAt);
   const recent = ready && age < 45000;
   const compact = ready && !device.state.power;
+  const refreshing = feedback.checking || feedback.isPending("refresh");
+  // The status line summarizes the card's newest action, including controls
+  // folded inside More controls. Pending wording is allowed; confirmation is a
+  // symbol only.
+  const pendingLabel = refreshing
+    ? "Checking device…"
+    : feedback.pending
+      ? "Waiting for device confirmation"
+      : undefined;
+  const settled = feedback.latest?.status === "pending" ? undefined : feedback.latest;
   const [expanded, setExpanded] = useState(false);
   const Icon = device.kind === "fan" ? Fan : Lightbulb;
   return (
@@ -189,8 +218,14 @@ export function DeviceCard({
           <Switch
             label={`${device.kind === "fan" ? "Fan" : "Light"} power`}
             checked={device.state.power}
-            lastKnown={!optimistic && (!recent || !!pendingLabel)}
-            disabled={busy || !ready || !device.capabilities.includes("power")}
+            lastKnown={!feedback.pending && (!recent || feedback.checking)}
+            disabled={
+              feedback.blocked ||
+              !ready ||
+              !device.capabilities.includes("power") ||
+              feedback.isPending("power")
+            }
+            feedback={feedback.mark("power")}
             onChange={(on) => void onCommand("power", { on })}
           />
         ) : (
@@ -204,8 +239,10 @@ export function DeviceCard({
         aria-label={`${device.name} state`}
       >
         <span className={c.stateMessage}>
-          {pendingLabel && (
-            <LoaderCircle className={c.pendingSpinner} size={14} aria-hidden="true" />
+          {pendingLabel ? (
+            <Clock3 size={14} aria-hidden="true" />
+          ) : (
+            <StatusMark feedback={settled} size={14} decorative />
           )}
           {pendingLabel ??
             (device.updatedAt === 0
@@ -231,7 +268,7 @@ export function DeviceCard({
         </span>
         <button
           className={c.textButton}
-          disabled={busy}
+          disabled={feedback.blocked || refreshing}
           onClick={onRefresh}
           aria-label={`Refresh ${device.name}`}
         >
@@ -251,7 +288,11 @@ export function DeviceCard({
             {device.error ??
               "Refresh to check this device. Controls are unavailable until it responds."}
           </p>
-          <button className={c.textButton} disabled={busy} onClick={onRefresh}>
+          <button
+            className={c.textButton}
+            disabled={feedback.blocked || refreshing}
+            onClick={onRefresh}
+          >
             <RefreshCw size={16} /> Refresh device
           </button>
         </div>
@@ -269,10 +310,14 @@ export function DeviceCard({
         <div className={c.extraControls}>
           {extras}
           <div className={c.extraActions}>
-            <button className={c.button} disabled={busy} onClick={onRefresh}>
+            <button
+              className={c.button}
+              disabled={feedback.blocked || refreshing}
+              onClick={onRefresh}
+            >
               <RefreshCw size={16} /> Refresh
             </button>
-            <button className={c.button} disabled={busy} onClick={onSettings}>
+            <button className={c.button} onClick={onSettings}>
               <Settings2 size={16} /> Device settings
             </button>
           </div>

@@ -131,7 +131,7 @@ The sign-in surface uses the same palette and a centered form capped at 400px, w
 
 ## Elevation & Depth
 
-Panels remain flat: white fill, a thin neutral border and no panel shadow. Switch and range thumbs use small shadows to make their movable parts legible. Modal dialogs use a larger shadow and a translucent dark backdrop without blur. Exact shadow and motion values live in the sidecar.
+Panels remain flat: white fill, a thin neutral border and no panel shadow. Switch and range thumbs use small shadows to make their movable parts legible. Modal dialogs use a larger shadow and a translucent dark backdrop without blur. The action tray floats above content, so it takes a stronger border and a soft offset shadow, smaller than a dialog's. Exact shadow and motion values live in the sidecar.
 
 **The Flat Panel Rule.** Use borders and surface contrast for ordinary containers; reserve elevation for movable control parts and modal dialogs.
 
@@ -148,6 +148,8 @@ Panels use softly rounded corners; dashboard buttons, fields and segments use ti
 - **Switches and segments:** Forest marks enabled or selected states. Switch thumbs move 20px on desktop and 18px on mobile. Segmented choices expose their selected state through `aria-pressed`.
 - **Ranges:** A visible label and numeric output sit above a 44px-high native input with a 12px track. White thumbs are 26px in WebKit and 24px in Firefox. Green fill indicates amount; the white-temperature track uses a warm-to-cool physical scale.
 - **Badges and feedback:** Shared status badges use pale green fill and border. Warnings use warm neutral tones and readable explanatory text.
+- **Action feedback:** Every action shows a 16px static mark in a reserved slot beside its control: clock (pending, muted), circled check (confirmed by a matching reading or server save, forest), plain check (accepted, result cannot be measured, forest), warning triangle (device reported a different state, warning ink), no-signal (contact lost, warning ink) and circled cross (failed, error red). Shapes differ so state never relies on color. Marks never animate and success never adds visible text; each mark has an accessible name and transitions are announced through one polite live region. The device status line repeats the newest mark for the card, with "Waiting for device confirmation" or "Checking device…" while pending. Confirmed marks clear after five seconds; failures stay until dismissed or replaced.
+- **Action tray:** When an action's own control is off screen (its dialog closed, its card hidden, another view), its mark moves to a 360px tray fixed bottom-right (bottom, above the navigation, on mobile). Rows pair the mark, the action name and the device; failures add a tinted row, an explanation, and **Edit again**/**Try again** where edits can be restored.
 
 Switch motion lasts 140ms with ease-out; shared dialog buttons transition background color over 0.2s. Reduced-motion preferences disable transitions and animation.
 

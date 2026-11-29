@@ -2,23 +2,20 @@
 
 import { useId, useState } from "react";
 import type { LightDevice } from "../lib/domain";
-import { DeviceCard, Range, type Command } from "./device-controls";
+import { MarkSlot } from "./action-status";
+import { DeviceCard, Range, type CardFeedback, type Command } from "./device-controls";
 import c from "./dashboard.module.css";
 
 export function LightControls({
   device,
-  busy,
-  pendingLabel,
-  optimistic = false,
+  feedback,
   onCommand,
   onSave,
   onSettings,
   onRefresh,
 }: {
   device: LightDevice;
-  busy: boolean;
-  pendingLabel?: string;
-  optimistic?: boolean;
+  feedback: CardFeedback;
   onCommand: Command;
   onSave: () => void;
   onSettings: () => void;
@@ -30,8 +27,11 @@ export function LightControls({
   const [transition, setTransition] = useState("500");
   const [minutes, setMinutes] = useState("30");
   const ready = device.online && device.updatedAt > 0;
-  const unavailable = !ready || busy;
-  const disabled = unavailable || !state.power;
+  const { mark, isPending } = feedback;
+  const unavailable = !ready || feedback.blocked;
+  // Appearance controls depend on power, so they wait for a pending power change.
+  const disabled = unavailable || !state.power || isPending("power");
+  const appearancePending = isPending("appearance");
   const color = customColor ?? state.color;
   const supports = (capability: LightDevice["capabilities"][number]) =>
     device.capabilities.includes(capability);
@@ -40,9 +40,7 @@ export function LightControls({
   return (
     <DeviceCard
       device={device}
-      busy={busy}
-      pendingLabel={pendingLabel}
-      optimistic={optimistic}
+      feedback={feedback}
       onCommand={send}
       onRefresh={onRefresh}
       onSettings={onSettings}
@@ -66,7 +64,7 @@ export function LightControls({
             <div className={c.extraActions}>
               <button
                 className={c.button}
-                disabled={disabled}
+                disabled={disabled || isPending("flow")}
                 onClick={() =>
                   void send("flow", {
                     steps: [
@@ -92,7 +90,7 @@ export function LightControls({
               </button>
               <button
                 className={c.button}
-                disabled={disabled}
+                disabled={disabled || isPending("flow")}
                 onClick={() =>
                   void send("flow", {
                     steps: [
@@ -118,11 +116,12 @@ export function LightControls({
               </button>
               <button
                 className={c.button}
-                disabled={disabled}
+                disabled={disabled || isPending("flow")}
                 onClick={() => void send("stopFlow")}
               >
                 Stop effect
               </button>
+              <MarkSlot feedback={mark("flow")} />
             </div>
           )}
           {supports("timer") && (
@@ -149,27 +148,35 @@ export function LightControls({
               <div className={c.extraActions}>
                 <button
                   className={c.button}
-                  disabled={unavailable}
+                  disabled={unavailable || isPending("timer")}
                   onClick={() => void send("timer", { minutes: Number(minutes) })}
                 >
                   Set off timer
                 </button>
                 <button
                   className={c.textButton}
-                  disabled={unavailable || !state.offInMinutes}
+                  disabled={unavailable || isPending("timer") || !state.offInMinutes}
                   onClick={() => void send("cancelTimer")}
                 >
                   Cancel timer
                 </button>
+                <MarkSlot feedback={mark("timer")} />
               </div>
               <p className={c.muted}>
                 Effects and timers run on the bulb, even after you close Jarvis.
               </p>
             </>
           )}
-          <button className={c.button} disabled={disabled} onClick={() => void send("default")}>
-            Save power-on default
-          </button>
+          <div className={c.extraActions}>
+            <button
+              className={c.button}
+              disabled={disabled || isPending("default")}
+              onClick={() => void send("default")}
+            >
+              Save power-on default
+            </button>
+            <MarkSlot feedback={mark("default")} />
+          </div>
         </>
       }
     >
@@ -177,17 +184,21 @@ export function LightControls({
         <Range
           label="Brightness"
           value={state.brightness}
-          disabled={disabled}
+          disabled={disabled || isPending("brightness")}
+          feedback={mark("brightness")}
           onCommit={(brightness) => send("brightness", { brightness })}
         />
       )}
       {(supports("temperature") || supports("color")) && (
         <div className={c.lightMode}>
-          <span>Light</span>
+          <span className={c.labelGroup}>
+            Light
+            <MarkSlot feedback={mark("appearance")} />
+          </span>
           <div className={c.segments} role="group" aria-label="Light mode">
             {supports("temperature") && (
               <button
-                disabled={disabled}
+                disabled={disabled || appearancePending}
                 aria-pressed={state.mode === "white"}
                 onClick={() => void send("temperature", { kelvin: state.kelvin })}
               >
@@ -196,7 +207,7 @@ export function LightControls({
             )}
             {supports("color") && (
               <button
-                disabled={disabled}
+                disabled={disabled || appearancePending}
                 aria-pressed={state.mode === "color"}
                 onClick={() => void send("color", { color: state.color })}
               >
@@ -215,7 +226,7 @@ export function LightControls({
               low="Warm"
               high="Cool"
               temperature
-              disabled={disabled}
+              disabled={disabled || appearancePending}
               onCommit={(kelvin) => send("temperature", { kelvin })}
             />
           ) : (
@@ -230,7 +241,7 @@ export function LightControls({
                         aria-label={`Set color ${value}`}
                         aria-pressed={state.color === value}
                         style={{ backgroundColor: value }}
-                        disabled={disabled}
+                        disabled={disabled || appearancePending}
                         onClick={() => {
                           setCustomColor(null);
                           void send("color", { color: value });
@@ -250,7 +261,7 @@ export function LightControls({
                   />
                   <button
                     className={c.button}
-                    disabled={disabled}
+                    disabled={disabled || appearancePending}
                     onClick={async () => {
                       await send("color", { color });
                       setCustomColor(null);

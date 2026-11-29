@@ -31,6 +31,9 @@ test("power changes immediately and stays pending through the confirmation snaps
   await expect(power).not.toBeChecked();
   await expect(power).toHaveText("Off");
   await expect(power).toBeDisabled();
+  await expect(
+    fan.getByRole("img", { name: "Fan power off: waiting for confirmation", exact: true }),
+  ).toBeVisible();
   await expect(fan.getByRole("status", { name: "Standing fan state" })).toContainText(
     "Waiting for device confirmation",
   );
@@ -43,6 +46,9 @@ test("power changes immediately and stays pending through the confirmation snaps
   snapshot.release();
   await expect(power).toBeEnabled();
   await expect(power).not.toBeChecked();
+  await expect(
+    fan.getByRole("img", { name: "Fan power off: confirmed", exact: true }),
+  ).toBeVisible();
   await expect(fan.getByRole("status", { name: "Standing fan state" })).toContainText(
     "Checked just now",
   );

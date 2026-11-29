@@ -4,6 +4,8 @@ import type { FanDirectionState } from "../../fan-direction";
 import { validTravelSteps } from "../lib/fan-direction";
 import { FanDirectionArc } from "./fan-direction-arc";
 import { FanDirectionSetup } from "./fan-direction-setup";
+import { MarkSlot } from "./action-status";
+import type { ActionFeedback } from "../lib/action-feedback";
 import c from "./dashboard.module.css";
 import s from "./fan-direction.module.css";
 
@@ -22,12 +24,14 @@ export function FanDirection({
   disabled,
   unavailable,
   actions,
+  feedback,
 }: {
   deviceId: string;
   direction?: FanDirectionState;
   disabled: boolean;
   unavailable?: string;
   actions: FanDirectionActions;
+  feedback?: ActionFeedback;
 }) {
   const storageKey = `jarvis:fan-travel:v1:${deviceId}`;
   const motion = direction?.motion;
@@ -78,13 +82,16 @@ export function FanDirection({
           <p className={c.muted}>
             You can leave the app. Movement will continue in the background.
           </p>
-          <button
-            className={c.button}
-            disabled={motion.stopping}
-            onClick={() => void actions.stop(motion.token)}
-          >
-            Stop after this step
-          </button>
+          <div className={c.extraActions}>
+            <button
+              className={c.button}
+              disabled={motion.stopping || feedback?.status === "pending"}
+              onClick={() => void actions.stop(motion.token)}
+            >
+              Stop after this step
+            </button>
+            <MarkSlot feedback={feedback} />
+          </div>
         </div>
       ) : (
         <>
@@ -101,6 +108,7 @@ export function FanDirection({
                 Measure travel again
               </button>
             )}
+            <MarkSlot feedback={feedback} />
           </div>
           {total > 0 && (
             <p className={c.muted}>
