@@ -37,8 +37,10 @@ test("fan airflow, oscillation, advanced controls, hiding and restoring", async 
   await page.getByRole("button", { name: "Hide device", exact: true }).click();
   await expect(fan).toHaveCount(0);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Restore Standing fan" }).click();
-  await expect(page.getByRole("button", { name: "Restore Standing fan" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore Standing fan", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Restore Standing fan", exact: true })).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(fan).toBeVisible();
   expect(simulation.commands.filter((op) => op.type === "control")).toHaveLength(6);

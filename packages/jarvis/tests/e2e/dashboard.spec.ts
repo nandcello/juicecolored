@@ -141,7 +141,8 @@ test("failed and pending commands stay honest and are never retried", async ({
   simulation.delay = 600;
   await fan.getByRole("switch", { name: "Oscillate" }).click();
   await expect(fan.getByRole("switch", { name: "Oscillate" })).toBeDisabled();
-  await expect(card(page, "Ceiling light").getByRole("switch")).toBeDisabled();
+  // Unrelated devices stay usable while the fan's change is pending.
+  await expect(card(page, "Ceiling light").getByRole("switch")).toBeEnabled();
   await expect(fan.getByRole("switch", { name: "Oscillate" })).not.toBeChecked();
   await expect(fan.getByRole("switch", { name: "Oscillate" })).toBeEnabled();
   expect(simulation.commands).toHaveLength(2);

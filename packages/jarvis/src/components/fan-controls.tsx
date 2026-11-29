@@ -4,23 +4,20 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, MoveHorizontal } from "lucide-react";
 import type { FanDevice } from "../lib/domain";
 import { FanDirection, type FanDirectionActions } from "./fan-direction";
-import { DeviceCard, Range, Switch, type Command } from "./device-controls";
+import { MarkSlot } from "./action-status";
+import { DeviceCard, Range, Switch, type CardFeedback, type Command } from "./device-controls";
 import c from "./dashboard.module.css";
 
 export function FanControls({
   device,
-  busy,
-  pendingLabel,
-  optimistic = false,
+  feedback,
   onCommand,
   onSettings,
   onRefresh,
   directionActions,
 }: {
   device: FanDevice;
-  busy: boolean;
-  pendingLabel?: string;
-  optimistic?: boolean;
+  feedback: CardFeedback;
   onCommand: Command;
   onSettings: () => void;
   onRefresh: () => void;
@@ -29,16 +26,16 @@ export function FanControls({
   const state = device.state;
   const [minutes, setMinutes] = useState(String(state.offInMinutes || 60));
   const [directionVersion, setDirectionVersion] = useState(0);
-  const disabled = busy || !device.online || device.updatedAt <= 0;
-  const stopped = disabled || !state.power;
+  const disabled = feedback.blocked || !device.online || device.updatedAt <= 0;
+  const { mark, isPending } = feedback;
+  // Running-fan controls depend on power, so they wait for a pending power change.
+  const stopped = disabled || !state.power || isPending("power");
   const supports = (capability: FanDevice["capabilities"][number]) =>
     device.capabilities.includes(capability);
   return (
     <DeviceCard
       device={device}
-      busy={busy}
-      pendingLabel={pendingLabel}
-      optimistic={optimistic}
+      feedback={feedback}
       onCommand={onCommand}
       onRefresh={onRefresh}
       onSettings={onSettings}
@@ -46,24 +43,27 @@ export function FanControls({
         <>
           {supports("oscillation") && (
             <>
-              <label className={c.field}>
-                Oscillation angle
-                <select
-                  value={state.angle}
-                  disabled={stopped}
-                  onChange={(e) => void onCommand("angle", { angle: Number(e.target.value) })}
-                >
-                  {[30, 60, 90, 120, 140].map((n) => (
-                    <option key={n} value={n}>
-                      {n}°
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className={c.fieldRow}>
+                <label className={c.field}>
+                  Oscillation angle
+                  <select
+                    value={state.angle}
+                    disabled={stopped || isPending("angle")}
+                    onChange={(e) => void onCommand("angle", { angle: Number(e.target.value) })}
+                  >
+                    {[30, 60, 90, 120, 140].map((n) => (
+                      <option key={n} value={n}>
+                        {n}°
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <MarkSlot feedback={mark("angle")} />
+              </div>
               <div className={c.extraActions}>
                 <button
                   className={c.button}
-                  disabled={stopped}
+                  disabled={stopped || isPending("direction")}
                   onClick={() => {
                     setDirectionVersion((v) => v + 1);
                     void onCommand("direction", { direction: "left" });
@@ -73,7 +73,7 @@ export function FanControls({
                 </button>
                 <button
                   className={c.button}
-                  disabled={stopped}
+                  disabled={stopped || isPending("direction")}
                   onClick={() => {
                     setDirectionVersion((v) => v + 1);
                     void onCommand("direction", { direction: "right" });
@@ -81,6 +81,7 @@ export function FanControls({
                 >
                   Turn right <ArrowRight size={16} />
                 </button>
+                <MarkSlot feedback={mark("direction")} />
               </div>
             </>
           )}
@@ -107,6 +108,7 @@ export function FanControls({
                   className={c.button}
                   disabled={
                     stopped ||
+                    isPending("timer") ||
                     !Number.isInteger(Number(minutes)) ||
                     Number(minutes) < 1 ||
                     Number(minutes) > 480
@@ -117,11 +119,12 @@ export function FanControls({
                 </button>
                 <button
                   className={c.textButton}
-                  disabled={disabled || !state.offInMinutes}
+                  disabled={disabled || isPending("timer") || !state.offInMinutes}
                   onClick={() => void onCommand("cancelTimer")}
                 >
                   Cancel timer
                 </button>
+                <MarkSlot feedback={mark("timer")} />
               </div>
             </>
           )}
@@ -137,7 +140,8 @@ export function FanControls({
               <Switch
                 label={label}
                 checked={state[action]}
-                disabled={disabled}
+                disabled={disabled || isPending(action)}
+                feedback={mark(action)}
                 onChange={(on) => void onCommand(action, { on })}
               />
             </div>
@@ -149,7 +153,8 @@ export function FanControls({
         <Range
           label="Fan speed"
           value={state.speed}
-          disabled={stopped}
+          disabled={stopped || isPending("speed")}
+          feedback={mark("speed")}
           onCommit={(speed) => onCommand("speed", { speed })}
         />
       )}
@@ -163,14 +168,18 @@ export function FanControls({
           <Switch
             label="Oscillate"
             checked={state.oscillating}
-            disabled={stopped}
+            disabled={stopped || isPending("oscillation")}
+            feedback={mark("oscillation")}
             onChange={(on) => void onCommand("oscillation", { on })}
           />
         </div>
       )}
       {supports("fanMode") && (
         <div className={c.airflow}>
-          <span>Airflow</span>
+          <span className={c.labelGroup}>
+            Airflow
+            <MarkSlot feedback={mark("fanMode")} />
+          </span>
           <div className={c.segments} role="group" aria-label="Airflow">
             {(
               [
@@ -181,7 +190,7 @@ export function FanControls({
               <button
                 key={mode}
                 aria-pressed={state.mode === mode}
-                disabled={stopped}
+                disabled={stopped || isPending("fanMode")}
                 onClick={() => void onCommand("fanMode", { mode })}
               >
                 {name}
@@ -196,7 +205,8 @@ export function FanControls({
           deviceId={device.id}
           direction={device.direction}
           actions={directionActions}
-          disabled={stopped || state.oscillating || state.childLock}
+          feedback={mark("motion")}
+          disabled={stopped || isPending("motion") || state.oscillating || state.childLock}
           unavailable={
             state.oscillating
               ? "Turn off oscillation to aim the fan."

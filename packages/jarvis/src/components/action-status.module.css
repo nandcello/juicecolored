@@ -1,0 +1,144 @@
+/* Action feedback marks: static symbols, distinguished by shape first. */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+  color: #626862;
+}
+.mark[data-status="confirmed"],
+.mark[data-status="accepted"] {
+  color: #315d47;
+}
+.mark[data-status="mismatch"],
+.mark[data-status="uncertain"] {
+  color: #664515;
+}
+.mark[data-status="failed"] {
+  color: #9e392b;
+}
+.slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+}
+
+/* Feedback whose own control is off screen: a closed dialog, a hidden card,
+   another view. It floats above content, so it takes the dialog-family border
+   and a soft, offset shadow; it never animates in. */
+.tray {
+  position: fixed;
+  z-index: 20;
+  right: 24px;
+  bottom: 24px;
+  width: min(360px, calc(100vw - 48px));
+  max-height: min(50dvh, 420px);
+  overflow-y: auto;
+  border: 1px solid #cbd2ca;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #232822;
+  box-shadow: 0 10px 28px #1a2a1824;
+  overscroll-behavior: contain;
+}
+.tray[hidden] {
+  display: none;
+}
+.tray ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tray li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 8px 10px 14px;
+  font-size: 14px;
+}
+.tray li + li {
+  border-top: 1px solid #dfe3de;
+}
+.tray li > .mark {
+  margin-top: 1px;
+}
+.tray li[data-status="mismatch"],
+.tray li[data-status="uncertain"] {
+  background: #fbf4e9;
+}
+.tray li[data-status="failed"] {
+  background: #fbefec;
+}
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.label {
+  font-weight: 550;
+  line-height: 1.35;
+}
+.target {
+  font-size: 13px;
+  color: #626862;
+}
+.message {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #664515;
+}
+.tray li[data-status="failed"] .message {
+  color: #9e392b;
+}
+.retry {
+  justify-self: start;
+  margin-top: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #cbd2ca;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #232822;
+  font-size: 13px;
+  font-weight: 500;
+}
+.retry:hover {
+  background: #edf1ec;
+}
+.dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -8px 0 -8px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #626862;
+}
+.dismiss:hover {
+  background: #edf1ec;
+  color: #232822;
+}
+.retry:focus-visible,
+.dismiss:focus-visible {
+  outline: 2px solid #315d47;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .tray {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}

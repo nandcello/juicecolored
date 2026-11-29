@@ -4,8 +4,14 @@ import Image from "next/image";
 import * as stylex from "@stylexjs/stylex";
 import { ArrowRight, ArrowUpRight, EyeOff } from "lucide-react";
 import { Modal, ui } from "./ui";
+import { MarkSlot } from "./action-status";
 import type { DashboardController } from "./use-dashboard";
 import c from "./dashboard.module.css";
+
+const s = stylex.create({
+  actionRow: { display: "flex", alignItems: "center", gap: 10 },
+  grow: { flexGrow: 1 },
+});
 
 export function DashboardDialogs({ controller }: { controller: DashboardController }) {
   const {
@@ -13,7 +19,9 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
     device,
     dialog,
     closeDialog,
-    busy,
+    blocked,
+    feedbackFor,
+    draft,
     qr,
     region,
     setRegion,
@@ -21,9 +29,11 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
     pollLogin,
     setDialog,
     notice,
-    task,
-    setRoom,
   } = controller;
+  const login = feedbackFor("login");
+  const loginPending = login?.status === "pending";
+  const metadataDraft = draft?.kind === "metadata" && draft.id === device?.id ? draft : undefined;
+  const sceneDraft = draft?.kind === "saveScene" && draft.id === device?.id ? draft : undefined;
   return (
     <>
       {dialog === "connect" ? (
@@ -39,7 +49,7 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
             <label {...stylex.props(ui.label)}>
               Account region
               <select
-                disabled={busy || !!qr}
+                disabled={loginPending || !!qr}
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
                 {...stylex.props(ui.input)}
@@ -73,35 +83,45 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
                   })}
                   .
                 </p>
+                <div {...stylex.props(s.actionRow)}>
+                  <button
+                    disabled={loginPending}
+                    onClick={pollLogin}
+                    {...stylex.props(ui.button, ui.primary, s.grow)}
+                  >
+                    I’ve scanned the code
+                    <ArrowRight size={16} />
+                  </button>
+                  <MarkSlot feedback={login} />
+                </div>
                 <button
-                  disabled={busy}
-                  onClick={pollLogin}
-                  {...stylex.props(ui.button, ui.primary)}
+                  disabled={loginPending}
+                  onClick={startLogin}
+                  {...stylex.props(ui.button, ui.ghost)}
                 >
-                  {busy ? "Checking Xiaomi Home…" : "I’ve scanned the code"}
-                  <ArrowRight size={16} />
-                </button>
-                <button disabled={busy} onClick={startLogin} {...stylex.props(ui.button, ui.ghost)}>
                   Create a new code
                 </button>
               </>
             ) : (
               <>
-                <button
-                  disabled={busy}
-                  onClick={startLogin}
-                  {...stylex.props(ui.button, ui.primary)}
-                >
-                  {busy ? "Creating a sign-in code…" : "Connect with Xiaomi Home"}
-                  <ArrowUpRight size={16} />
-                </button>
+                <div {...stylex.props(s.actionRow)}>
+                  <button
+                    disabled={loginPending || blocked}
+                    onClick={startLogin}
+                    {...stylex.props(ui.button, ui.primary, s.grow)}
+                  >
+                    Connect with Xiaomi Home
+                    <ArrowUpRight size={16} />
+                  </button>
+                  <MarkSlot feedback={login} />
+                </div>
                 <p {...stylex.props(ui.muted)}>
                   Xiaomi handles sign-in. Jarvis never asks for your Xiaomi password. Reconnect here
                   if Xiaomi expires the connection.
                 </p>
                 {state.connected ? (
                   <button
-                    disabled={busy}
+                    disabled={loginPending}
                     onClick={() => setDialog("disconnect")}
                     {...stylex.props(ui.button, ui.ghost)}
                   >
@@ -110,7 +130,11 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
                 ) : null}
               </>
             )}
-            {notice ? (
+            {login && login.status !== "pending" && login.message ? (
+              <p role="alert" {...stylex.props(ui.muted)}>
+                {login.message}
+              </p>
+            ) : notice ? (
               <p role={notice.error ? "alert" : "status"} {...stylex.props(ui.muted)}>
                 {notice.text}
               </p>
@@ -122,20 +146,10 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
         <Modal title="Save light as a scene" onClose={closeDialog}>
           <form
             {...stylex.props(ui.stack)}
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);
-              if (
-                await task(
-                  {
-                    type: "saveScene",
-                    id: device.id,
-                    name: data.get("name"),
-                  },
-                  "Scene saved.",
-                )
-              )
-                closeDialog();
+              controller.saveScene(device.id, data.get("name") as string);
             }}
           >
             <p {...stylex.props(ui.muted)}>
@@ -147,19 +161,13 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
                 autoFocus
                 name="name"
                 placeholder="Sunday morning"
+                defaultValue={sceneDraft?.name}
                 required
                 maxLength={40}
                 {...stylex.props(ui.input)}
               />
             </label>
-            <button disabled={busy} {...stylex.props(ui.button, ui.primary)}>
-              {busy ? "Saving…" : "Save scene"}
-            </button>
-            {notice?.error ? (
-              <p role="alert" {...stylex.props(ui.muted)}>
-                {notice.text}
-              </p>
-            ) : null}
+            <button {...stylex.props(ui.button, ui.primary)}>Save scene</button>
           </form>
         </Modal>
       ) : null}
@@ -167,30 +175,21 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
         <Modal title="Device settings" onClose={closeDialog}>
           <form
             {...stylex.props(ui.stack)}
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);
-              if (
-                await task(
-                  {
-                    type: "metadata",
-                    id: device.id,
-                    name: data.get("name"),
-                    room: data.get("room"),
-                  },
-                  "Device details saved.",
-                )
-              ) {
-                setRoom(null);
-                closeDialog();
-              }
+              controller.saveMetadata(
+                device.id,
+                (data.get("name") as string).trim(),
+                (data.get("room") as string).trim(),
+              );
             }}
           >
             <label {...stylex.props(ui.label)}>
               Device name
               <input
                 name="name"
-                defaultValue={device.name}
+                defaultValue={metadataDraft?.name ?? device.name}
                 required
                 maxLength={60}
                 {...stylex.props(ui.input)}
@@ -200,40 +199,23 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
               Room
               <input
                 name="room"
-                defaultValue={device.room}
+                defaultValue={metadataDraft?.room ?? device.room}
                 required
                 maxLength={40}
                 {...stylex.props(ui.input)}
               />
             </label>
             <p {...stylex.props(ui.muted)}>These names organize your devices inside Jarvis.</p>
-            <button disabled={busy} {...stylex.props(ui.button, ui.primary)}>
-              Save changes
-            </button>
+            <button {...stylex.props(ui.button, ui.primary)}>Save changes</button>
             <button
               type="button"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  await task(
-                    { type: "visibility", id: device.id, hidden: true },
-                    "Device hidden. Restore it from Settings.",
-                  )
-                ) {
-                  setRoom(null);
-                  closeDialog();
-                }
-              }}
+              disabled={blocked}
+              onClick={() => controller.setHidden(device.id, true)}
               {...stylex.props(ui.button, ui.ghost)}
             >
               <EyeOff size={16} />
               Hide device
             </button>
-            {notice?.error ? (
-              <p role="alert" {...stylex.props(ui.muted)}>
-                {notice.text}
-              </p>
-            ) : null}
           </form>
         </Modal>
       ) : null}
@@ -245,18 +227,8 @@ export function DashboardDialogs({ controller }: { controller: DashboardControll
               here. You can reconnect with a new QR code.
             </p>
             <button
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  await task(
-                    {
-                      type: "disconnect",
-                    },
-                    "Xiaomi Home disconnected.",
-                  )
-                )
-                  closeDialog();
-              }}
+              disabled={blocked}
+              onClick={controller.disconnect}
               {...stylex.props(ui.button, ui.danger)}
             >
               Disconnect account

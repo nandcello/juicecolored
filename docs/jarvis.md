@@ -79,11 +79,15 @@ reading time change. Disconnect an appliance and confirm it becomes unavailable 
 than displaying a fresh on/off reading. The isolated UI suite simulates these cases;
 an empty local backend cannot establish that real hardware responds correctly.
 
-Device actions show the requested values immediately with a spinning “Applying…
-Waiting for device confirmation” status. This optimistic overlay never changes
-the saved reading or its timestamp. It remains until the command and resulting
-snapshot complete; failures remove it and show the last reported state with an
-error. Uncertain transport failures also mark that reading unavailable.
+Every action responds on tap. Device actions show the requested values immediately
+with a static clock beside the control; a check replaces it after a matching
+reading (or, for writes without a readable target, after the server accepts them).
+Confirmation has no visible text. This optimistic overlay never changes the saved
+reading or its timestamp. Failures remove it and show the reported or last-known
+state, distinguishing a conflicting reading (warning triangle) from lost contact
+(no-signal symbol) with an explanation. Uncertain transport failures also mark that
+reading unavailable. Requests run one at a time through a browser queue because the
+backend holds one lease per account; unrelated controls stay usable meanwhile.
 The backend compares the changed properties (including modes, speed, brightness,
 effects and timers) against device reads, allowing for selected bulb transitions.
 Only reads are retried; writes are never replayed automatically. Direction nudges

@@ -3,6 +3,8 @@
 import { Activity, Check, CircleHelp, EyeOff, LogOut, RefreshCw, Trash2, X } from "lucide-react";
 import type { Scene } from "../lib/domain";
 import type { DashboardController } from "./use-dashboard";
+import { MarkSlot, StatusMark } from "./action-status";
+import { controlKey } from "../lib/action-feedback";
 import c from "./dashboard.module.css";
 
 export function DashboardViews({
@@ -17,8 +19,10 @@ export function DashboardViews({
     view,
     device,
     lights,
-    busy,
-    task,
+    blocked,
+    feedbackFor,
+    isPending,
+    sceneFeedback,
     setSelected,
     setView,
     setDialog,
@@ -54,7 +58,7 @@ export function DashboardViews({
               !device.online ||
               !device.updatedAt ||
               !device.state.power ||
-              busy
+              blocked
             }
             onClick={() => setDialog("save")}
           >
@@ -72,14 +76,19 @@ export function DashboardViews({
               className={c.scene}
               key={scene.id}
               disabled={
-                busy ||
+                blocked ||
+                scene.id.startsWith("pending-scene-") ||
+                isPending(controlKey(device?.id ?? "", "scene")) ||
                 !device?.online ||
                 !device.updatedAt ||
                 !device.capabilities.includes("scenes")
               }
               onClick={() => applyScene(scene)}
             >
-              <span className={c.sceneColor} style={{ backgroundColor: scene.color }} />
+              <span className={c.sceneHead}>
+                <span className={c.sceneColor} style={{ backgroundColor: scene.color }} />
+                <StatusMark feedback={sceneFeedback(scene.id)} size={18} decorative />
+              </span>
               <strong>{scene.name}</strong>
               <span>{scene.description}</span>
               <small>
@@ -94,12 +103,15 @@ export function DashboardViews({
             <h2>Saved scenes</h2>
             {state.scenes.map((scene) => (
               <div className={c.listRow} key={scene.id}>
-                <span>{scene.name}</span>
+                <span className={c.labelGroup}>
+                  {scene.name}
+                  <StatusMark feedback={sceneFeedback(scene.id)} />
+                </span>
                 <button
                   className={c.iconButton}
                   aria-label={`Delete ${scene.name}`}
-                  disabled={busy}
-                  onClick={() => void task({ type: "deleteScene", id: scene.id }, "Scene removed.")}
+                  disabled={scene.id.startsWith("pending-scene-")}
+                  onClick={() => controller.deleteScene(scene)}
                 >
                   <Trash2 size={18} />
                 </button>
@@ -166,26 +178,36 @@ export function DashboardViews({
             : "Connect your Yeelight lights and Mi Smart Standing Fan 2 through Xiaomi Home."}
         </p>
         <div className={c.extraActions}>
-          <button className={c.primaryButton} disabled={busy} onClick={openConnect}>
+          <button
+            className={c.primaryButton}
+            disabled={blocked || isPending("login")}
+            onClick={openConnect}
+          >
             {state.connected ? "Reconnect account" : "Connect account"}
           </button>
           {state.connected && (
             <button
               className={c.textButton}
-              disabled={busy}
+              disabled={isPending("account")}
               onClick={() => setDialog("disconnect")}
             >
               Disconnect
             </button>
           )}
         </div>
-        <button
-          className={c.button}
-          disabled={busy || !state.connected || state.requiresReconnect}
-          onClick={() => void task({ type: "discover" }, "Device search complete.")}
-        >
-          <RefreshCw size={17} /> Find devices
-        </button>
+        <div className={c.extraActions}>
+          <button
+            className={c.button}
+            disabled={
+              blocked || isPending("discover") || !state.connected || state.requiresReconnect
+            }
+            onClick={controller.discover}
+          >
+            <RefreshCw size={17} /> Find devices
+          </button>
+          <MarkSlot feedback={feedbackFor("discover")} />
+          <MarkSlot feedback={feedbackFor("account")} />
+        </div>
         <p className={c.muted}>
           Region: {state.region === "sg" ? "Singapore / Philippines" : state.region.toUpperCase()}
         </p>
@@ -208,10 +230,8 @@ export function DashboardViews({
               <button
                 className={c.button}
                 aria-label={`Restore ${d.name}`}
-                disabled={busy}
-                onClick={() =>
-                  void task({ type: "visibility", id: d.id, hidden: false }, "Device restored.")
-                }
+                disabled={blocked}
+                onClick={() => controller.setHidden(d.id, false)}
               >
                 Restore
               </button>
@@ -229,17 +249,17 @@ export function DashboardViews({
           <CircleHelp size={20} />
           Help
         </button>
-        <button
-          className={c.textButton}
-          disabled={busy}
-          onClick={async () => {
-            const result = await task({ type: "logout" });
-            if (result) window.location.reload();
-          }}
-        >
-          <LogOut size={20} />
-          Sign out of Jarvis
-        </button>
+        <div className={c.extraActions}>
+          <button
+            className={c.textButton}
+            disabled={isPending("session")}
+            onClick={() => void controller.logout()}
+          >
+            <LogOut size={20} />
+            Sign out of Jarvis
+          </button>
+          <MarkSlot feedback={feedbackFor("session")} />
+        </div>
       </section>
     </div>
   );

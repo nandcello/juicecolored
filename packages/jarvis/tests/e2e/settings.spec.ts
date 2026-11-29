@@ -47,9 +47,8 @@ test("activity, help, discovery, connection approval and disconnect cover every 
   });
   await page.getByRole("button", { name: "Find devices", exact: true }).click();
   await expect.poll(() => simulation.commands.at(-1)).toMatchObject({ type: "discover" });
-  await expect(page.getByRole("main")).toContainText("Device search complete.");
-  await page.getByRole("button", { name: "Dismiss notification" }).click();
-  await expect(page.getByRole("main")).not.toContainText("Device search complete.");
+  await expect(page.getByRole("img", { name: "Find devices: confirmed" })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("Device search complete");
   await page.getByRole("main").getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page.getByText("Fan speed changed", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Success", { exact: true })).toBeVisible();
@@ -72,7 +71,11 @@ test("activity, help, discovery, connection approval and disconnect cover every 
   simulation.loginPending = false;
   await dialog.getByRole("button", { name: "I’ve scanned the code" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText("Xiaomi Home is connected.");
+  await expect(
+    page
+      .getByRole("region", { name: "Action status" })
+      .getByRole("img", { name: "Connect Xiaomi Home: confirmed" }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Disconnect", exact: true }).click();
   await page.keyboard.press("Escape");
