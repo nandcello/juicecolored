@@ -241,12 +241,7 @@ export function StudioProjects() {
         </article>
         <article>
           <span className="eyebrow">02 / SHARED MONEY GOALS</span>
-          <a
-            href="https://kamit.app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="project-image"
-          >
+          <div className="project-image">
             <img
               src="/portfolio/kamit.jpg"
               width="1400"
@@ -254,19 +249,13 @@ export function StudioProjects() {
               alt="Kamit — Achieve together"
               loading="lazy"
             />
-          </a>
-          <a
-            className="project-title"
-            href="https://kamit.app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          </div>
+          <div className="project-title">
             <h2>Kamit</h2>
-            <span>↗</span>
-          </a>
+          </div>
           <p>
-            A shared money-goals workspace that keeps contributions, pools, and progress visible to
-            the whole squad.
+            A past studio project that helped groups track contributions and progress toward shared
+            savings goals.
           </p>
         </article>
       </div>
